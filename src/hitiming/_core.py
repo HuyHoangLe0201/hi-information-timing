@@ -92,7 +92,11 @@ def standardise(x):
 
 
 def derivative(D, w):
-    """Savitzky-Golay (quadratic) derivative per unit of normalised age."""
+    """Savitzky-Golay (quadratic) derivative per unit of normalised age.
+
+    Interior leading bias is +h^2 D'''/10; asymmetric boundary fits reverse the
+    bias to -2 h^2 D'''/5 and amplify derivative variance up to 16x (Supp. Part S1.2).
+    """
     n = len(D)
     return savgol_filter(D, w, 2, deriv=1, delta=1.0 / n)
 

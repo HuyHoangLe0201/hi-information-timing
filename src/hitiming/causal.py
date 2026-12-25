@@ -11,10 +11,15 @@ estimated from the samples observed up to that age only:
 * noise floor: re-estimated at `checkpoints` points from the residuals available
   there, and held until the next checkpoint.
 
-Two quantities still refer to the completed record: the age axis t/T and the
-window widths, which are fractions of the completed life. The causal age is
-therefore a retrospective measure of online estimability, and it is sensitive
-to record length: short records leave the trailing window with few samples.
+Several quantities still refer to the completed record: the age axis t/T,
+the window widths (fractions of the completed life), full-record
+standardisation, the final budget G(1), and the surrogate length n. The causal
+age is therefore a retrospective measure of online estimability, and it is
+sensitive to record length: short records leave the trailing window with few
+samples. In addition, right-edge quadratic differentiation amplifies noise
+variance up to 16x relative to a centred window and reverses the leading cubic
+bias from +h^2 D'''/10 to -2 h^2 D'''/5 (manuscript Sec. 5.5; Supp. Parts S1.2
+and S7.3).
 """
 import numpy as np
 
@@ -24,7 +29,12 @@ from .profile import (DEFAULT_BANDWIDTH, DEFAULT_FLOOR_REPS, MIN_LENGTH,
 
 
 def _edge_filters(w):
-    """Least-squares quadratic on t = -(w-1)..0: value and slope at t = 0."""
+    """Least-squares quadratic on t = -(w-1)..0: value and slope at t = 0.
+
+    Evaluating the derivative at the right edge amplifies noise variance up to
+    16x relative to a centred quadratic Savitzky-Golay filter and changes the
+    leading cubic bias from +h^2 D'''/10 to -2 h^2 D'''/5 (Supp. Part S1.2).
+    """
     t = np.arange(-(w - 1), 1, dtype=float)
     X = np.vstack([np.ones_like(t), t, t ** 2]).T
     P = np.linalg.pinv(X)
@@ -34,11 +44,11 @@ def _edge_filters(w):
 def _causal_density(x, bandwidth, scale_bandwidth):
     D = _core.standardise(x)
     if D is None:
-        return None, None
+        return None, None, None
     n = len(D)
     w = _core.window_length(n, bandwidth)
     if w < 7 or n < w + 2:
-        return None, None
+        return None, None, None
     _, c_der = _edge_filters(w)
     dt = np.zeros(n)
     pred = np.full(n, np.nan)
@@ -60,7 +70,7 @@ def _causal_density(x, bandwidth, scale_bandwidth):
     ok = np.isfinite(sl) & (np.arange(n) >= w - 1)
     dens[ok] = (dt[ok] / sl[ok]) ** 2
     if dens.sum() <= 0:
-        return None, None
+        return None, None, None
     return dens, res, sl
 
 
@@ -72,6 +82,14 @@ def causal_profile(x, bandwidth=DEFAULT_BANDWIDTH, scale_bandwidth=None,
     Returns an InformationProfile whose `floor` is an array (one level per
     sample; infinite before `min_pool` residuals exist, so no information is
     counted there), or None if the record cannot be estimated.
+
+    Note: to reproduce manuscript Table 9 and Supp. Table S20 verbatim, each
+    checkpoint calls `floor_level(pool, n, ...)`, which intentionally reuses the
+    centred Savitzky-Golay surrogate operator on trailing residual pools. On
+    short trailing windows (median 27 vs. 101 samples at 8% on XJTU-SY vs.
+    PRONOSTIA), this leaves unsubtracted early-life right-edge variance and
+    pulls late-surging XJTU-SY amount ages earlier (0.893 -> 0.673, narrowing
+    the family gap from 0.357 to 0.029; manuscript Sec. 5.5, Supp. Part S7.3).
     """
     x = np.asarray(x, float)
     x = x[np.isfinite(x)]
@@ -93,6 +111,8 @@ def causal_profile(x, bandwidth=DEFAULT_BANDWIDTH, scale_bandwidth=None,
     floor = np.full(n, np.inf)
     for c in range(i0, n, step):
         pool = res[:c + 1][fin[:c + 1]]
+        # Intentionally reuses the centred floor_level surrogate operator to
+        # match manuscript Table 9 / Supp. Table S20 verbatim (see docstring).
         floor[c:c + step] = floor_level(pool, n, rng, floor_reps, bandwidth,
                                         scale_bandwidth)
     corrected = np.clip(dens - floor, 0.0, None)

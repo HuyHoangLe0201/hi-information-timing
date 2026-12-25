@@ -22,9 +22,13 @@ def floor_level(pool, n, rng, reps=DEFAULT_FLOOR_REPS, bandwidth=DEFAULT_BANDWID
                 scale_bandwidth=DEFAULT_BANDWIDTH):
     """Density the estimator reports on a record that contains no degradation.
 
-    The residuals in `pool` are resampled into `reps` trend-free records of
-    length `n`, each is run through the same derivative and local scale as the
-    real record, and the median of the resulting density is returned.
+    The residuals in `pool` are resampled i.i.d. with replacement into `reps`
+    trend-free records of length `n`, each is run through the same derivative
+    and local scale as the real record, and the median of the resulting density
+    is returned. Because i.i.d. resampling breaks serial correlation, this floor
+    can understate positively correlated AR(1) noise variance by roughly
+    (1 + phi)/(1 - phi) for phi > 0 (manuscript Sec. 3.1; Sec. 3.3 models
+    dependence jointly).
     """
     w = _core.window_length(n, bandwidth)
     acc = []
@@ -134,8 +138,10 @@ def information_profile(x, bandwidth=DEFAULT_BANDWIDTH, scale_bandwidth=None,
         equally spaced in time; non-finite values are dropped.
     bandwidth : Savitzky-Golay window as a fraction of the record (default 0.08).
     scale_bandwidth : window of the local noise scale (defaults to `bandwidth`).
-    floor : "surrogate" (default) estimates the noise floor from the record's
-        own residuals; "none" subtracts nothing; a number is used as the level.
+    floor : "surrogate" (default) estimates the noise floor via i.i.d.
+        resampling of the record's own residuals (breaks serial correlation;
+        see `floor_level` and manuscript Secs. 3.1 and 3.3); "none" subtracts
+        nothing; a number is used as the level.
     floor_reps : number of surrogate records for the floor.
     oof : "interleaved" (default, as in the paper) or "purged" out-of-fold trend.
     purge : neighbours excluded on each side when oof="purged".

@@ -1,21 +1,37 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the article below."
 title: "hitiming: cumulative Fisher-information profiles of health indicators"
-version: 1.0.0
+version: 1.1.0
 license: MIT
 repository-code: "https://github.com/HuyHoangLe0201/hi-information-timing"
+keywords:
+  - "Condition monitoring"
+  - "Health indicator"
+  - "Remaining useful life"
+  - "Cramér–Rao bound"
+  - "Fisher information"
+  - "Prognostics"
 authors:
   - family-names: Le
     given-names: Huy Hoang
+    orcid: "https://orcid.org/0009-0009-2138-5468"
+    affiliation: "PowerMore Ltd."
   - family-names: Nguyen
     given-names: Kim-Anh
+    orcid: "https://orcid.org/0000-0003-3408-847X"
+    affiliation: "Faculty of Electrical Engineering, The University of Danang – University of Science and Technology"
 preferred-citation:
   type: article
   title: "A cumulative Fisher-information framework for the timing of health-indicator information in prognostics"
   authors:
     - family-names: Le
       given-names: Huy Hoang
+      orcid: "https://orcid.org/0009-0009-2138-5468"
+      affiliation: "PowerMore Ltd."
     - family-names: Nguyen
       given-names: Kim-Anh
-  journal: "Mechanical Systems and Signal Processing (submitted)"
+      orcid: "https://orcid.org/0000-0003-3408-847X"
+      affiliation: "Faculty of Electrical Engineering, The University of Danang – University of Science and Technology"
+  journal: "Mechanical Systems and Signal Processing"
+  status: submitted
   year: 2026

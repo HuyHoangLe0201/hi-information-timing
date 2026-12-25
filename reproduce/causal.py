@@ -1,11 +1,16 @@
-"""Reproduce the causal comparison of the paper (Table 8).
+"""Reproduce the causal comparison of the paper (Table 9; Supplementary Table S20).
 
 For every indicator and bearing, the information age is computed twice: with
 the two-sided estimator used throughout the paper and with the strictly causal
 one. The family gap is formed under each.
 
-This is the slowest script: the causal noise floor is re-estimated at 40
-points along every record. It runs one process per (rig, indicator).
+This is the slowest script: the causal noise floor is re-estimated at >=40
+checkpoints (41--53 updates on bearing records via floor-divided step, matching
+Supp. Part S7.3). Right-edge differentiation amplifies noise variance up to 16x,
+and `causal_profile` intentionally reuses the centred `floor_level` operator on
+trailing pools, which pulls late-surging XJTU-SY amount ages earlier
+(0.893 -> 0.673; family gap 0.357 -> 0.029; see manuscript Sec. 5.5). It runs
+one process per (rig, indicator).
 
     python causal.py            (about 30 minutes on 10 cores)
 """
@@ -46,7 +51,7 @@ def main():
             if os.path.exists(os.path.join(FOLDER, fn))
             for name in ht.spectral.INDICATORS]
     if not jobs:
-        print("no spectra found (run the prepare_*.py scripts first)")
+        print("no spectra found (run prepare_spectra.py first)")
         return
     with ProcessPoolExecutor() as pool:
         rows = list(pool.map(one, jobs))

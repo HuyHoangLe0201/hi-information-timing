@@ -14,7 +14,7 @@ from .io import load_fleet_csv
 from .profile import InformationProfile, information_age, information_profile
 from . import spectral
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "InformationProfile", "information_profile", "information_age",

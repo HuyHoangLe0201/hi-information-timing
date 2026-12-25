@@ -115,8 +115,15 @@ absolute amplitude.
 * **Budget** is useful for comparing indicators computed on the same records.
   Its absolute value depends on how the trend is estimated and should not be
   read as a precision.
-* **Causal age** uses only past samples, as an operator would. On short
-  records it can differ strongly from the two-sided age.
+* **Causal age** uses only past samples for the local fits, although completed
+  life still fixes `t/T`, window widths, full-record standardisation, and final
+  budget. Right-edge quadratic differentiation amplifies noise variance up to
+  16x relative to a centred window (reversing leading cubic bias from
+  `+h^2 D'''/10` to `-2 h^2 D'''/5`), and `causal_profile` intentionally reuses
+  the centred `floor_level` surrogate operator on trailing residual pools to
+  match Table 9 and Supp. Table S20 verbatim. On short trailing windows this
+  leaves unsubtracted early-life edge variance and shifts late-surging XJTU-SY
+  amount ages earlier (`0.893 -> 0.673`, gap `0.357 -> 0.029`; Sec. 5.5).
 * The default share `q = 0.35` and bandwidth `0.08` follow the paper. Report
   results for a few values of `q`; the ordering of indicators is the robust
   quantity, the size of the differences depends on `q`.
@@ -134,13 +141,19 @@ For a record `x_1..x_n` with normalised age `tau_k = k/n`:
    inverse square root is the Cramer-Rao bound for any unbiased estimator of
    that position.
 3. The density a trend-free record would show (the noise floor) is estimated
-   from resampled residuals and subtracted.
+   from i.i.d. resampled residuals and subtracted. Because i.i.d. resampling
+   breaks serial correlation, it can understate positively correlated AR(1)
+   noise by roughly `(1 + phi)/(1 - phi)` for `phi > 0` (Sec. 3.1; Sec. 3.3
+   models dependence jointly).
 4. The cumulative profile `F(tau) = sum_{k <= tau n} d_k / sum_k d_k` is read
    at a share `q`: `tau_q = F^{-1}(q)`.
 
 The paper derives the framework, the corrections for heavy-tailed and serially
-correlated residuals, the effect of an error in the estimated profile, and the
-validation on 370 public run-to-failure records.
+correlated residuals, the effect of an error in the estimated profile, and
+validation across 385 primary public run-to-failure records (36 experimental
+bearings and Li-ion cells plus 349 simulated C-MAPSS FD001/FD004 turbofans)
+and 260 additional simulated FD002 turbofan records for multi-regime transfer
+(Table 2).
 
 ## API
 
@@ -168,22 +181,34 @@ validation on 370 public run-to-failure records.
 
 `reproduce/` rebuilds the vibration spectra of the PRONOSTIA and XJTU-SY
 bearing datasets and reproduces the comparison of distributional and
-amplitude indicators (Table 5, with its intervals) and its causal version
-(Table 8). See `reproduce/README.md`.
+amplitude indicators (Table 5, with its 20,000-draw paired bootstrap
+intervals) and its causal version (Table 9; full per-indicator breakdown in
+Supplementary Table S20). See `reproduce/README.md` and
+`reproduce/r1_manifest.md`.
 
-The complete analysis of the manuscript as submitted (every script, the result
-files they write, and the audit scripts that check the manuscript against
-those files) is kept unchanged in the branch
+The frozen analysis of the original submission (R0: every script, result file,
+and audit script) is preserved unchanged in the branch
 [`paper-analysis`](https://github.com/HuyHoangLe0201/hi-information-timing/tree/paper-analysis).
+`main` tracks the revised manuscript (R1) package and bearing comparisons;
+standalone scripts for the additional R1 analyses (reference projection,
+remaining-life dilation, unified AR(p)--spline--t5 likelihood, threshold
+feasibility, and multi-regime FD004/FD002 validation) are prepared for public
+release upon acceptance.
 
 ## Limitations
 
-* The age axis is `t/T`, so the ages are defined on completed records. For a
-  unit in service they describe where the information of similar units
-  arrived, not the state of that unit.
+* The age axis is `t/T`, so `information_profile` and `causal_profile`
+  evaluate completed run-to-failure records retrospectively. For a unit in
+  service they describe where the information of similar units arrived, not
+  the state of that unit.
 * The bound in step 2 holds for a known trend and noise law. With both
   estimated from the record, the profile is used for its shape, and ages
   should be compared between indicators, not read as precisions.
+* The surrogate noise floor resamples residuals i.i.d. with replacement, which
+  breaks serial correlation and can understate positively correlated AR(1)
+  noise variance by roughly `(1 + phi)/(1 - phi)` for `phi > 0`. Use the joint
+  AR(p)-spline-t5 formulation in manuscript Sec. 3.3 when serial dependence is
+  substantial.
 * Systematic variation that is not degradation (changes of operating
   condition, for example) is counted as information. Normalise within
   operating regime before computing the profile.
