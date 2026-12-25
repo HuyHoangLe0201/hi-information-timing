@@ -22,7 +22,7 @@ The method is described in
 pip install git+https://github.com/HuyHoangLe0201/hi-information-timing
 ```
 
-Python 3.9 or later with NumPy and SciPy. Matplotlib is optional (plots in
+Python 3.10 or later with NumPy and SciPy. Matplotlib is optional (plots in
 the examples), and pandas is needed only to rebuild the paper's spectra from
 the raw datasets.
 
