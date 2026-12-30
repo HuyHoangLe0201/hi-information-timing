@@ -4,16 +4,15 @@ For every indicator and bearing, the information age is computed twice: with
 the two-sided estimator used throughout the paper and with the strictly causal
 one. The family gap is formed under each.
 
-This is the slowest script: the causal noise floor is re-estimated at >=40
-checkpoints (41--53 updates on bearing records via floor-divided step, matching
-Supp. Part S7.3). Right-edge differentiation amplifies noise variance up to 16x,
-and `causal_profile` intentionally reuses the centred `floor_level` operator on
-trailing pools, which pulls late-surging XJTU-SY amount ages earlier
-(0.893 -> 0.673; family gap 0.357 -> 0.029; see manuscript Sec. 5.5). It runs
-one process per (rig, indicator).
+By default (`--floor-mode one_sided`), the causal noise floor passes each i.i.d.
+resampled residual surrogate through the exact same trailing one-sided operator
+used on the data. Pass `--floor-mode centred` to reproduce the legacy centred
+surrogate floor comparison.
 
-    python causal.py            (about 30 minutes on 10 cores)
+    python causal.py                        (matched one-sided floor, default)
+    python causal.py --floor-mode centred   (legacy centred floor comparison)
 """
+import argparse
 import os
 from concurrent.futures import ProcessPoolExecutor
 
@@ -26,12 +25,13 @@ FOLDER = os.environ.get("HITIMING_SPECTRA", HERE)
 RIGS = {"PRONOSTIA": "spectra_pronostia.npz", "XJTU-SY": "spectra_xjtu.npz"}
 Q = 0.35
 SEED = 8675309          # a fresh generator with this seed for every record
-PAPER = {"PRONOSTIA": (0.641, 0.563), "XJTU-SY": (0.357, 0.029)}
+PAPER_ONE_SIDED = {"PRONOSTIA": (0.641, 0.561), "XJTU-SY": (0.357, 0.029)}
+PAPER_CENTRED_FLOOR = {"PRONOSTIA": (0.641, 0.563), "XJTU-SY": (0.357, 0.029)}
 
 
 def one(job):
-    rig, fn, name = job
-    z = np.load(os.path.join(FOLDER, fn))
+    rig, path, name, floor_mode, floor_reps, checkpoints = job
+    z = np.load(path)
     f = z["centres"] / 1000.0
     func = ht.spectral.INDICATORS[name][1]
     centred, causal = [], []
@@ -40,23 +40,44 @@ def one(job):
         x = x[np.isfinite(x)]
         if len(x) < 60:
             continue
-        centred.append(ht.information_age(x, Q, rng=np.random.default_rng(SEED)))
-        causal.append(ht.causal_information_age(x, Q, rng=np.random.default_rng(SEED)))
+        centred.append(ht.information_age(x, Q, floor_reps=floor_reps,
+                                          rng=np.random.default_rng(SEED)))
+        causal.append(ht.causal_information_age(
+            x, Q, floor_reps=floor_reps, checkpoints=checkpoints,
+            floor_mode=floor_mode, rng=np.random.default_rng(SEED)
+        ))
     med = lambda v: float(np.nanmedian(v)) if np.isfinite(v).any() else np.nan
     return rig, name, med(centred), med(causal)
 
 
 def main():
-    jobs = [(rig, fn, name) for rig, fn in RIGS.items()
-            if os.path.exists(os.path.join(FOLDER, fn))
-            for name in ht.spectral.INDICATORS]
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--floor-mode", choices=("one_sided", "centred"), default="one_sided")
+    ap.add_argument("--floor-reps", type=int, default=40)
+    ap.add_argument("--checkpoints", type=int, default=40)
+    ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--pronostia", default=None)
+    ap.add_argument("--xjtu", default=None)
+    args = ap.parse_args()
+
+    rig_files = {
+        "PRONOSTIA": os.path.abspath(args.pronostia or os.path.join(FOLDER, RIGS["PRONOSTIA"])),
+        "XJTU-SY": os.path.abspath(args.xjtu or os.path.join(FOLDER, RIGS["XJTU-SY"])),
+    }
+    jobs = [
+        (rig, path, name, args.floor_mode, args.floor_reps, args.checkpoints)
+        for rig, path in rig_files.items()
+        if os.path.exists(path)
+        for name in ht.spectral.INDICATORS
+    ]
     if not jobs:
-        print("no spectra found (run prepare_spectra.py first)")
+        print("no spectra found (run prepare_spectra.py first or pass --pronostia/--xjtu)")
         return
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
         rows = list(pool.map(one, jobs))
     fam = ht.spectral.families()
-    for rig in RIGS:
+    print("floor_mode=%s floor_reps=%d checkpoints=%d" % (args.floor_mode, args.floor_reps, args.checkpoints))
+    for rig in ("PRONOSTIA", "XJTU-SY"):
         r = {name: (c, u) for rg, name, c, u in rows if rg == rig}
         if not r:
             continue
@@ -65,9 +86,9 @@ def main():
         for name, (c, u) in r.items():
             print("%-22s %9.3f %9.3f" % (name, c, u))
         for k, label in ((0, "centred"), (1, "causal")):
-            gap = (np.median([r[n][k] for n in fam["amount"]])
-                   - np.median([r[n][k] for n in fam["distribution"]]))
-            print("family gap, %-8s %.3f (paper %.3f)" % (label, gap, PAPER[rig][k]))
+            dm = float(np.median([r[n][k] for n in fam["distribution"]]))
+            am = float(np.median([r[n][k] for n in fam["amount"]]))
+            print("family %-8s dist=%.3f amt=%.3f gap=%.3f" % (label, dm, am, am - dm))
 
 
 if __name__ == "__main__":

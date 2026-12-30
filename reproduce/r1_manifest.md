@@ -37,16 +37,16 @@ Primary comparison total: **385** records (36 experimental + 349 simulated FD001
 |---|---|---|
 | Table 1, Figs. 1 & 4 | Notation, logical structure, two-branch workflow | Conceptual / TikZ diagrams |
 | Tables 2--3, Fig. 5 | Datasets, dispersion benchmark, decimated turbofan slopes (censoring in Supp. Table S14, Fig. S9) | `paper-analysis` branch (R0) + R1 archive (acceptance release) |
-| Fig. 6 | Clock identifiability, reference-trend coverage & calibration | R1 archive (acceptance release) |
+| Fig. 6 | Clock identifiability, reference-trend coverage & calibration | `reproduce/r1_analyses/reference_projection_pivot.py` |
 | Table 4 | Relative information age across 15 indicators | `paper-analysis` branch (`hitiming.information_age`) |
 | Table 5 | Ten spectral indicators, gaps (`0.641`, `0.355`), 20,000-draw CIs, purged folds (`0.649`, `0.388`) | `reproduce/family_gap.py` (default V18; `--purged`; `--r0`) |
-| Table 6, Fig. 8 | Joint timing-budget view & common-demand crossings | R1 archive (acceptance release) + `reproduce/family_gap.py` profiles |
-| Table 7 | Shift vs. fixed-phase and free-phase RUL dilation (Supp. Figs. S7--S8) | R1 archive (acceptance release) |
-| Fig. 7 | Calibration and operational scope (Sec. 4.4) | R1 archive (acceptance release) |
-| Table 8 | Held-out simulated FD004/FD002 lag and load-recognition audit | R1 archive (acceptance release) |
-| Table 9 (Supp. Table S20) | Centred vs. strictly causal bearing gaps (`0.641 -> 0.563`; `0.357 -> 0.029`) | `reproduce/causal.py` |
+| Table 6, Fig. 8 | Joint timing-budget view & common-demand crossings | `reproduce/r1_analyses/common_level_budget.py` + `reproduce/family_gap.py` |
+| Table 7 | Shift vs. fixed-phase and free-phase RUL dilation (Supp. Figs. S7--S8) | `reproduce/r1_analyses/joint_ar_t5_likelihood.py` |
+| Fig. 7 | Calibration and operational scope (Sec. 4.4) | `paper-analysis` branch |
+| Table 8 | Held-out simulated FD004/FD002 lag and load-recognition audit | `reproduce/r1_analyses/multi_regime_validation.py` |
+| Table 9 (Supp. Table S20) | Centred vs. strictly causal bearing gaps | `reproduce/causal.py` (default `--floor-mode one_sided`; legacy `--floor-mode centred`) |
 | Table 10 | Scope and model-departure summary | Synthesis table |
-| Fig. 2, Fig. 3, Fig. 9 | Fig. 2 (local information density as a slope-to-noise ratio), Fig. 3 (cumulative information profile), Fig. 9 (cross-unit weight transfer; linear-span leverage in Supp. Fig. S12) | `paper-analysis` / R1 archive (acceptance release) |
+| Fig. 2, Fig. 3, Fig. 9 | Fig. 2 (local information density as a slope-to-noise ratio), Fig. 3 (cumulative information profile), Fig. 9 (cross-unit weight transfer; linear-span leverage in Supp. Fig. S12) | `reproduce/r1_analyses/linear_span_fixed_stats.py` + `paper-analysis` branch |
 
 ## Code Map: Theory & Supplementary Parts
 
@@ -82,4 +82,4 @@ Primary comparison total: **385** records (36 experimental + 349 simulated FD001
 
 1. **i.i.d. surrogate noise floor (Secs. 3.1 & 3.3)**: `hitiming.profile.floor_level` resamples residuals i.i.d. with replacement. Because i.i.d. resampling breaks serial correlation, it can understate positively correlated `AR(1)` noise variance by roughly `(1 + phi)/(1 - phi)` for `phi > 0`. Manuscript Sec. 3.3 addresses serial dependence, heteroscedasticity, and heavy tails jointly.
 2. **Trailing Savitzky--Golay edge amplification & bias (Sec. 5.5; Supp. Parts S1.2 & S7.3)**: Evaluating the quadratic derivative at the right edge in `hitiming.causal._edge_filters` amplifies noise variance up to `16x` relative to a centred window and reverses leading cubic bias from `+h^2 D'''/10` to `-2 h^2 D'''/5`.
-3. **Intentional centred `floor_level` reuse in `causal_profile` (Table 9; Supp. Table S20)**: `hitiming.causal.causal_profile` updates the noise floor at `>= 40` checkpoints (`41--53` updates on bearing records) by calling the centred `floor_level` surrogate operator on trailing residual pools verbatim. On short trailing windows (median `27` vs. `101` samples at `8%`), this leaves unsubtracted early-life edge variance and shifts late-surging XJTU-SY amount ages earlier (`0.893 -> 0.673`, gap `0.357 -> 0.029`).
+3. **Matched one-sided surrogate floor in `causal_profile` (Table 9; Supp. Table S20)**: By default (`floor_mode="one_sided"`), `hitiming.causal.causal_profile` passes i.i.d. resampled residual surrogates through the exact same trailing `_causal_density` operator used on the data. Matching the floor restores pure Gaussian noise (`n = 339`) surviving fraction below `0.90` (vs. `0.91-0.96` under the legacy centred floor) while leaving bearing ages nearly unchanged. Pass `floor_mode="centred"` for backward comparison.

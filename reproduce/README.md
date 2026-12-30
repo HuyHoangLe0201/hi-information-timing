@@ -33,7 +33,8 @@ Each acquisition of the horizontal accelerometer becomes 32 band powers of
 | `family_gap.py` | Table 5: single-pass V18 per-record ages (seed `20260924`), family gaps (`0.641` and `0.355`), and 20,000-draw paired bootstrap intervals (seed `710215`, reset per rig) | ~6 min |
 | `family_gap.py --purged` | Also reproduces Table 5's `Gap, purged folds` row (`0.649` and `0.388`; `oof="purged", purge=3`, sequential seed `20260828`) | +~6 min |
 | `family_gap.py --r0` | Original submission (R0) 3-stream / 4,000-draw audit (`0.640` and `0.358`) | ~10 min |
-| `causal.py` | Table 9 (and Supplementary Table S20): family gap under the two-sided and strictly causal estimators (`0.641 -> 0.563`; `0.357 -> 0.029`, per-record seed `8675309`) | ~30 min on 10 cores |
+| `causal.py` | Table 9 (and Supplementary Table S20): family gap under the two-sided and strictly causal estimators with matched one-sided surrogate floor (default `--floor-mode one_sided`; pass `--floor-mode centred` for the legacy centred floor check) | ~30 min on 10 cores |
+| `r1_analyses/` | Standalone R1 analysis scripts (Fig. 6 pivot, Table 6 / Fig. 8 common levels, Table 7 / Sec. 3.3 joint AR(p)--spline--t5 & dilation, Table 8 multi-regime alignment, Sec. 6 / Table S23 linear span) | seconds to minutes |
 
 The scripts print the published values beside the recomputed ones using the
 exact seeds of the paper's analysis. See `r1_manifest.md` for the full

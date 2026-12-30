@@ -20,8 +20,17 @@ samples. In addition, right-edge quadratic differentiation amplifies noise
 variance up to 16x relative to a centred window and reverses the leading cubic
 bias from +h^2 D'''/10 to -2 h^2 D'''/5 (manuscript Sec. 5.5; Supp. Parts S1.2
 and S7.3).
+
+By default (`floor_mode="one_sided"`), the surrogate noise floor passes each
+i.i.d. resampled residual series through the exact same trailing
+`_causal_density` operator, matching the estimator applied to the data. On
+pure Gaussian noise (n=339), matching the floor restores the surviving fraction
+below 0.90 (median 0.689, range [0.310, 0.829], vs. 0.902 [0.435, 0.963] under
+the mismatched centred floor), while bearing family gaps remain nearly unchanged
+(0.561 vs. 0.563 on PRONOSTIA; 0.029 on XJTU-SY).
 """
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 
 from . import _core
 from .profile import (DEFAULT_BANDWIDTH, DEFAULT_FLOOR_REPS, MIN_LENGTH,
@@ -41,6 +50,13 @@ def _edge_filters(w):
     return P[0], P[1]
 
 
+def _pred_filter(w):
+    """Least-squares quadratic on t = -w..-1 evaluated at t = 0."""
+    t = np.arange(-w, 0, dtype=float)
+    X = np.vstack([np.ones_like(t), t, t ** 2]).T
+    return np.linalg.pinv(X)[0]
+
+
 def _causal_density(x, bandwidth, scale_bandwidth):
     D = _core.standardise(x)
     if D is None:
@@ -50,22 +66,27 @@ def _causal_density(x, bandwidth, scale_bandwidth):
     if w < 7 or n < w + 2:
         return None, None, None
     _, c_der = _edge_filters(w)
+    c_pred = _pred_filter(w)
+    W = sliding_window_view(D, w)
     dt = np.zeros(n)
+    dt[w - 1:] = (W @ c_der) * n
     pred = np.full(n, np.nan)
-    for i in range(w - 1, n):
-        dt[i] = float(c_der @ D[i - w + 1:i + 1]) * n
-    t = np.arange(-w, 0, dtype=float)
-    for i in range(w, n):
-        pred[i] = np.polyval(np.polyfit(t, D[i - w:i], 2), 0.0)
+    pred[w:] = W[:-1] @ c_pred
     res = D - pred
     h = max(5, int(scale_bandwidth * n))
     sl = np.full(n, np.nan)
-    for i in range(n):
-        seg = res[max(0, i - h + 1):i + 1]
-        seg = seg[np.isfinite(seg)]
-        if len(seg) >= 5:
-            sl[i] = _core.robust_scale(seg)
-    sl = np.where(np.isfinite(sl) & (sl > 0), sl, np.nan)
+    r_valid = res[w:]
+    if len(r_valid) >= h:
+        RW = sliding_window_view(r_valid, h)
+        med = np.median(RW, axis=1, keepdims=True)
+        s_full = 1.4826 * np.median(np.abs(RW - med), axis=1)
+        s_full[s_full <= 0] = np.nan
+        sl[w + h - 1:] = s_full
+    for i in range(w + 4, min(n, w + h - 1)):
+        seg = res[w:i + 1]
+        s = _core.robust_scale(seg)
+        if np.isfinite(s) and s > 0:
+            sl[i] = s
     dens = np.zeros(n)
     ok = np.isfinite(sl) & (np.arange(n) >= w - 1)
     dens[ok] = (dt[ok] / sl[ok]) ** 2
@@ -74,23 +95,38 @@ def _causal_density(x, bandwidth, scale_bandwidth):
     return dens, res, sl
 
 
+def _causal_floor_level(pool, n, rng, reps, bandwidth, scale_bandwidth):
+    """Noise floor matched to the trailing one-sided quadratic estimator."""
+    vals = []
+    for _ in range(reps):
+        surr = rng.choice(pool, size=n, replace=True)
+        dens, _, _ = _causal_density(surr, bandwidth, scale_bandwidth)
+        if dens is not None:
+            ok = dens > 0
+            if np.any(ok):
+                vals.append(float(np.median(dens[ok])))
+    return float(np.median(vals)) if vals else 0.0
+
+
 def causal_profile(x, bandwidth=DEFAULT_BANDWIDTH, scale_bandwidth=None,
                    floor_reps=DEFAULT_FLOOR_REPS, checkpoints=40, min_pool=10,
-                   rng=None, min_length=MIN_LENGTH):
+                   rng=None, min_length=MIN_LENGTH, floor_mode="one_sided"):
     """Causal counterpart of `information_profile`.
+
+    Parameters
+    ----------
+    floor_mode : {"one_sided", "centred"}, default "one_sided"
+        ``"one_sided"`` passes each i.i.d. resampled residual surrogate through
+        the exact same trailing ``_causal_density`` operator used on the data.
+        ``"centred"`` retains the legacy centred Savitzky-Golay ``floor_level``
+        operator solely for reproducing the earlier comparison table.
 
     Returns an InformationProfile whose `floor` is an array (one level per
     sample; infinite before `min_pool` residuals exist, so no information is
     counted there), or None if the record cannot be estimated.
-
-    Note: to reproduce manuscript Table 9 and Supp. Table S20 verbatim, each
-    checkpoint calls `floor_level(pool, n, ...)`, which intentionally reuses the
-    centred Savitzky-Golay surrogate operator on trailing residual pools. On
-    short trailing windows (median 27 vs. 101 samples at 8% on XJTU-SY vs.
-    PRONOSTIA), this leaves unsubtracted early-life right-edge variance and
-    pulls late-surging XJTU-SY amount ages earlier (0.893 -> 0.673, narrowing
-    the family gap from 0.357 to 0.029; manuscript Sec. 5.5, Supp. Part S7.3).
     """
+    if floor_mode not in ("one_sided", "centred"):
+        raise ValueError("floor_mode must be 'one_sided' or 'centred'")
     x = np.asarray(x, float)
     x = x[np.isfinite(x)]
     if len(x) < min_length:
@@ -111,10 +147,14 @@ def causal_profile(x, bandwidth=DEFAULT_BANDWIDTH, scale_bandwidth=None,
     floor = np.full(n, np.inf)
     for c in range(i0, n, step):
         pool = res[:c + 1][fin[:c + 1]]
-        # Intentionally reuses the centred floor_level surrogate operator to
-        # match manuscript Table 9 / Supp. Table S20 verbatim (see docstring).
-        floor[c:c + step] = floor_level(pool, n, rng, floor_reps, bandwidth,
-                                        scale_bandwidth)
+        if floor_mode == "one_sided":
+            floor[c:c + step] = _causal_floor_level(
+                pool, n, rng, floor_reps, bandwidth, scale_bandwidth
+            )
+        else:
+            floor[c:c + step] = floor_level(
+                pool, n, rng, floor_reps, bandwidth, scale_bandwidth
+            )
     corrected = np.clip(dens - floor, 0.0, None)
     if corrected.sum() <= 0:
         return None

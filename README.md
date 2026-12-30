@@ -119,11 +119,12 @@ absolute amplitude.
   life still fixes `t/T`, window widths, full-record standardisation, and final
   budget. Right-edge quadratic differentiation amplifies noise variance up to
   16x relative to a centred window (reversing leading cubic bias from
-  `+h^2 D'''/10` to `-2 h^2 D'''/5`), and `causal_profile` intentionally reuses
-  the centred `floor_level` surrogate operator on trailing residual pools to
-  match Table 9 and Supp. Table S20 verbatim. On short trailing windows this
-  leaves unsubtracted early-life edge variance and shifts late-surging XJTU-SY
-  amount ages earlier (`0.893 -> 0.673`, gap `0.357 -> 0.029`; Sec. 5.5).
+  `+h^2 D'''/10` to `-2 h^2 D'''/5`). By default (`floor_mode="one_sided"`),
+  `causal_profile` passes i.i.d. resampled residual surrogates through the same
+  trailing one-sided operator used on the data; matching the floor controls pure
+  Gaussian noise below the 0.90 surviving-fraction threshold while leaving
+  bearing ages nearly unchanged (`floor_mode="centred"` retains the legacy
+  centred surrogate floor for backward checks).
 * The default share `q = 0.35` and bandwidth `0.08` follow the paper. Report
   results for a few values of `q`; the ordering of indicators is the robust
   quantity, the size of the differences depends on `q`.
@@ -189,11 +190,13 @@ Supplementary Table S20). See `reproduce/README.md` and
 The frozen analysis of the original submission (R0: every script, result file,
 and audit script) is preserved unchanged in the branch
 [`paper-analysis`](https://github.com/HuyHoangLe0201/hi-information-timing/tree/paper-analysis).
-`main` tracks the revised manuscript (R1) package and bearing comparisons;
-standalone scripts for the additional R1 analyses (reference projection,
-remaining-life dilation, unified AR(p)--spline--t5 likelihood, threshold
-feasibility, and multi-regime FD004/FD002 validation) are prepared for public
-release upon acceptance.
+`main` tracks the revised manuscript (`MSSP26-7347`) package, bearing
+comparisons, and standalone R1 analysis scripts under
+[`reproduce/r1_analyses/`](reproduce/r1_analyses/) covering reference
+projection and the exact Lemma 2 pivot, common profile-level crossings,
+conditional AR(p)--spline--t5 likelihood and dilation reversal, multi-regime
+CDF alignment and lag-leakage power checks, and linear-span fixed-statistic
+comparators.
 
 ## Limitations
 

@@ -248,3 +248,11 @@ def test_causal_edge_filter_variance_and_bias():
         h = m / n
         expected_bias = -2.0 * (h ** 2) * 6.0 / 5.0
         assert slope_est == pytest.approx(expected_bias, rel=0.02)
+
+
+def test_causal_one_sided_floor_controls_pure_noise():
+    rng = np.random.default_rng(42)
+    x = rng.standard_normal(339)
+    p = ht.causal_profile(x, floor_reps=15, checkpoints=15, floor_mode="one_sided", rng=7)
+    assert p is None or p.surviving_fraction(0.35) < 0.90
+
